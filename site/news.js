@@ -63,11 +63,9 @@ function card(article) {
   return item;
 }
 
-function highlightLatest(items) {
+function wireControls() {
   const previous = document.querySelector('#previous');
   const next = document.querySelector('#next');
-  const cards = items.slice(0, 8).map(card);
-  track.replaceChildren(...cards);
 
   function updateButtons() {
     previous.disabled = track.scrollLeft < 1;
@@ -85,6 +83,15 @@ function highlightLatest(items) {
   next.addEventListener('click', () => turn(1));
   track.addEventListener('scroll', updateButtons, { passive: true });
   new ResizeObserver(updateButtons).observe(track);
+  return updateButtons;
+}
+
+const updateButtons = track ? wireControls() : null;
+
+function highlightLatest(items) {
+  const position = track.scrollLeft;
+  track.replaceChildren(...items.slice(0, 8).map(card));
+  track.scrollLeft = position;
   updateButtons();
 }
 
@@ -98,6 +105,8 @@ function showArchive(items) {
     byWeek.get(key).push(article);
   }
 
+  const existingWeeks = [...archive.querySelectorAll('.week')];
+  const expanded = new Set(existingWeeks.filter(week => week.open).map(week => week.dataset.week));
   const weeks = [...byWeek].map(([key, articles], index) => {
     const monday = new Date(key);
     const sunday = new Date(monday);
@@ -106,7 +115,8 @@ function showArchive(items) {
       ? `${weekFormat.format(monday)} – ${dateFormat.format(sunday)}`
       : `${dateFormat.format(monday)} – ${dateFormat.format(sunday)}`;
     const details = element('details', 'week');
-    details.open = index === 0;
+    details.dataset.week = key;
+    details.open = existingWeeks.length ? expanded.has(key) : index === 0;
     const summary = element('summary', 'week-summary');
     summary.append(element('span', '', range), element('span', 'week-count',
       `${articles.length} ${articles.length === 1 ? 'story' : 'stories'}`));
@@ -130,18 +140,32 @@ function isArticle(article) {
   }
 }
 
+let lastFeed;
+let loading = false;
+
 async function load() {
+  if (loading) return;
+  loading = true;
   try {
     const response = await fetch('./news.json', { cache: 'no-cache' });
     if (!response.ok) throw new Error('Feed could not be loaded');
-    const articles = (await response.json()).filter(isArticle)
+    const feed = await response.text();
+    const articles = JSON.parse(feed).filter(isArticle)
       .sort((first, second) => second.date.localeCompare(first.date));
-    if (track) highlightLatest(articles);
-    if (archive) showArchive(articles);
+    if (feed !== lastFeed) {
+      if (track) highlightLatest(articles);
+      if (archive) showArchive(articles);
+      lastFeed = feed;
+    }
     status.textContent = articles.length ? '' : 'No articles to show.';
     status.hidden = Boolean(articles.length);
   } catch {
-    status.textContent = 'News could not load. Please try again later.';
+    status.textContent = lastFeed ? 'Showing the last loaded news. Refresh will retry shortly.' : 'News could not load. Please try again later.';
+    status.hidden = false;
+  } finally {
+    loading = false;
   }
 }
 void load();
+setInterval(() => { if (!document.hidden) void load(); }, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void load(); });

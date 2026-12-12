@@ -126,12 +126,16 @@ def refresh(today, backfill_days):
             continue
         successful += 1
         added = 0
+        matches = 0
         for record in records:
             item = article(record, domain, oldest, today)
-            if item is not None and item["url"] not in history:
+            if item is None:
+                continue
+            matches += 1
+            if item["url"] not in history:
                 history[item["url"]] = item
                 added += 1
-        print(f"{domain}: {len(records)} GDELT records, {added} new eligible links.")
+        print(f"{domain}: {len(records)} GDELT records, {matches} eligible, {added} added.")
     if successful == 0:
         raise RuntimeError("Both GDELT requests failed. Kept the existing news archive.")
     ordered = sorted(history.values(), key=lambda item: (item["date"], item["url"]), reverse=True)
