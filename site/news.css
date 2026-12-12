@@ -1,0 +1,22 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: transparent; color: #292622; font-family: system-ui, sans-serif; }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: clamp(14px, 5vw, 35px); }
+h1 { margin: 0; color: #f6704b; font: 700 clamp(23px, 6vw, 34px)/1.08 system-ui, sans-serif; }
+.controls { display: flex; gap: 6px; flex: none; padding-top: 2px; }
+button { width: 36px; height: 36px; border: 1px solid #d9ccc2; border-radius: 50%; background: white; color: #292622; cursor: pointer; font: 400 22px/1 system-ui, sans-serif; padding: 0 0 2px; }
+button:enabled:hover { background: #ffede3; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid #155869; outline-offset: -2px; }
+ul { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; list-style: none; padding: 0 0 12px; margin: 0; scrollbar-width: thin; scrollbar-color: #ad694d #f5ece4; }
+li { flex: 0 0 86%; min-width: 0; scroll-snap-align: start; }
+a { display: block; color: inherit; text-decoration: none; }
+a:hover .headline { text-decoration: underline; text-underline-offset: 3px; }
+.cover { display: grid; place-items: center; position: relative; overflow: hidden; aspect-ratio: 16 / 9; --ink: #4f3533; --paper: #fff2d4; background: radial-gradient(#dc5e43 1px, transparent 1.5px) 2px 2px / 7px 7px, linear-gradient(135deg,#ff754b,#ffc077); }
+.cover.access { --ink: #264f52; --paper: #ffefce; background: radial-gradient(#498e95 1px,transparent 1.5px) 2px 2px / 7px 7px, linear-gradient(135deg,#73c0c2,#aed7b9); }
+.phone { position: relative; width: 25%; height: 73%; max-width: 98px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); transform: rotate(-13deg) translateX(-8%); box-shadow: 7px 7px 0 rgba(52,34,21,.25); }
+.phone::before { content: ""; position: absolute; top: 8%; left: 34%; width: 32%; height: 3px; border-radius: 4px; background: var(--ink); }
+.phone::after { content: ""; position: absolute; top: 27%; left: 16%; width: 68%; height: 41%; background: repeating-linear-gradient(to bottom,transparent 0 15%,var(--ink) 16% 21%,transparent 22% 36%); opacity: .36; }
+.symbol { position: absolute; left: 55%; top: 37%; width: 19%; aspect-ratio: 1; max-width: 72px; display: grid; place-items: center; background: var(--ink); color: var(--paper); border: 2px solid var(--paper); border-radius: 50%; font: 600 clamp(18px, 7vw, 42px)/1 system-ui,sans-serif; transform: rotate(8deg); }
+.meta { display: block; padding-top: 10px; color: #64564d; font-size: 12px; }
+.headline { display: block; margin-top: 4px; font: 600 clamp(15px, 4vw, 22px)/1.25 system-ui, sans-serif; }
+#status { font-size: 14px; }

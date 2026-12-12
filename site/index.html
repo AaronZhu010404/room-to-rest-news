@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teen Online Safety in the News</title>
+  <link rel="stylesheet" href="news.css">
+  <script src="news.js" defer></script>
+</head>
+<body>
+  <section aria-labelledby="news-title">
+    <div class="top">
+      <h1 id="news-title">Teen Online Safety in the News</h1>
+      <div class="controls">
+        <button type="button" id="previous" aria-label="Previous article" aria-controls="articles" disabled>←</button>
+        <button type="button" id="next" aria-label="Next article" aria-controls="articles" disabled>→</button>
+      </div>
+    </div>
+    <ul id="articles" aria-label="News articles" tabindex="0"></ul>
+    <p id="status" role="status">Loading news…</p>
+  </section>
+</body>
+</html>

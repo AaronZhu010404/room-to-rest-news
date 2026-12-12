@@ -1,0 +1,49 @@
+name: Room to Rest news
+
+on:
+  push:
+    branches: [main]
+    paths: [site/**, update_news.py, .github/workflows/news.yml]
+  schedule:
+    - cron: "15 9 * * 1"
+      timezone: Asia/Singapore
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: room-to-rest-news
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Collect reports
+        if: github.event_name != 'push' && vars.NEWS_AUTO_REFRESH == 'true'
+        env:
+          BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
+        run: python3 update_news.py
+      - name: Persist the updated feed
+        run: |
+          if ! git diff --quiet -- site/news.json; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add site/news.json
+            git commit -m 'Update the Room to Rest news feed'
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
