@@ -7,8 +7,20 @@ button { width: 36px; height: 36px; border: 1px solid #d9ccc2; border-radius: 50
 button:enabled:hover { background: #ffede3; }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 2px solid #155869; outline-offset: -2px; }
-.track { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; list-style: none; padding: 0 0 7px; margin: 0; scrollbar-width: thin; scrollbar-color: #ad694d #f5ece4; }
+.track { --card-gap: 10px; display: flex; gap: var(--card-gap); overflow-x: auto; scroll-snap-type: x mandatory; list-style: none; padding: 0 0 7px; margin: 0; scrollbar-width: thin; scrollbar-color: #ad694d #f5ece4; }
 .track > li { flex: 0 0 86%; min-width: 0; scroll-snap-align: start; }
+@media (min-width: 285px) {
+  .track > li { flex-basis: calc((100% - var(--card-gap)) / 2); }
+}
+@media (min-width: 400px) {
+  .track > li { flex-basis: calc((100% - 2 * var(--card-gap)) / 3); }
+}
+.track .phone { border-width: 2px; border-radius: 7px; box-shadow: 3px 3px 0 rgba(52,34,21,.25); }
+.track .phone::before { height: 2px; }
+.track .symbol { border-width: 1px; font-size: clamp(11px, 3.5vw, 24px); }
+.track .meta { padding-top: 5px; font-size: 10px; line-height: 1.35; }
+.track .meta time { font-size: inherit; }
+.track .headline { font-size: clamp(13px, 3.2vw, 16px); line-height: 1.3; overflow-wrap: anywhere; }
 .article-link { display: block; color: inherit; text-decoration: none; }
 .article-link:hover .headline { text-decoration: underline; text-underline-offset: 3px; }
 .cover { display: grid; place-items: center; position: relative; overflow: hidden; aspect-ratio: 16 / 9; --ink: #4f3533; --paper: #fff2d4; background: radial-gradient(#dc5e43 1px, transparent 1.5px) 2px 2px / 7px 7px, linear-gradient(135deg,#ff754b,#ffc077); }
@@ -25,6 +37,7 @@ button:disabled { opacity: .45; cursor: default; }
 .image-credit { display: block; margin-top: 3px; color: #64564d; font-size: 11px; }
 .news-footer { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 3px 12px; margin-top: 9px; font-size: 12px; }
 .news-footer a, .back-link, .archive-footer a { color: #773a28; text-underline-offset: 3px; }
+.news-footer .archive-link { margin-inline-start: auto; }
 .news-footer .discovery { color: #64564d; font-size: 11px; }
 
 .archive-page { background: #fffaf4; }
