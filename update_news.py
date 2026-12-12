@@ -17,8 +17,8 @@ SOURCES = {
     "straitstimes.com": ("The Straits Times", {"singapore", "tech", "opinion", "world", "asia"}),
     "channelnewsasia.com": ("CNA", {"singapore", "commentary", "asia", "world", "today", "cna-insider"}),
 }
-YOUNG_QUERY = "(teen OR teens OR teenagers OR youth OR children OR minors OR adolescents)"
-SAFETY_QUERY = '("online safety" OR "social media" OR cyberbullying OR "age checks" OR "age assurance" OR "online harms" OR chatbot OR chatbots)'
+YOUNG_QUERY = "(teen OR teens OR teenagers OR youth OR children OR minors)"
+SAFETY_QUERY = '("online safety" OR "social media" OR cyberbullying OR "age checks" OR "age assurance" OR "online harms" OR chatbots)'
 YOUNG = re.compile(r"\b(teen\w*|youth\w*|child\w*|minor\w*|adolescen\w*|young (?:people|users))\b", re.I)
 ONLINE = re.compile(r"\b(online|social media|cyber\w*|chatbots?|digital|screens?[- ]?time|instagram|tiktok|roblox|snapchat|youtube)\b", re.I)
 SAFETY = re.compile(
@@ -80,15 +80,14 @@ def article(result, domain, oldest, today):
             "cover": "age" if AGE.search(headline) else "access"}
 
 
-def fetch(domain, days):
-    params = urlencode({"query": f"domain:{domain} sourcelang:english {YOUNG_QUERY} {SAFETY_QUERY}",
+def fetch(days):
+    domains = "(" + " OR ".join(f"domain:{domain}" for domain in SOURCES) + ")"
+    params = urlencode({"query": f"{domains} sourcelang:english {YOUNG_QUERY} {SAFETY_QUERY}",
                         "mode": "artlist", "format": "json", "sort": "datedesc",
-                        "timespan": f"{days}d", "maxrecords": "100"})
+                        "timespan": f"{days}d", "maxrecords": "200"})
     request = Request(f"{ENDPOINT}?{params}", headers={"Accept": "application/json",
                                                      "User-Agent": "Room-to-Rest news index"})
-    for retry in (0, 8, 18):
-        if retry:
-            time.sleep(retry)
+    for attempt in range(3):
         try:
             with urlopen(request, timeout=28) as response:
                 raw = response.read()
@@ -100,11 +99,18 @@ def fetch(domain, days):
                     raise ValueError("Unexpected GDELT article list")
                 return records
         except HTTPError as error:
-            if error.code not in {429, 500, 502, 503, 504} or retry == 18:
+            if error.code not in {429, 500, 502, 503, 504} or attempt == 2:
                 raise
+            retry_after = (error.headers.get("Retry-After") or "").strip()
+            pause = max(35 * (attempt + 1), int(retry_after)) if retry_after.isdecimal() else 35 * (attempt + 1)
+            if pause > 120:
+                raise
+            print(f"GDELT returned HTTP {error.code}; waiting {pause} seconds before retry.", flush=True)
+            time.sleep(pause)
         except (TimeoutError, URLError):
-            if retry == 18:
+            if attempt == 2:
                 raise
+            time.sleep(35 * (attempt + 1))
 
 
 def refresh(today, backfill_days):
@@ -113,31 +119,31 @@ def refresh(today, backfill_days):
         raise ValueError("Expected an array in news.json")
     history = {item["url"]: item for item in existing}
     indexed_sources = {item["source"] for item in existing if item.get("dateKind") == "indexed"}
-    successful = 0
-    for position, domain in enumerate(SOURCES):
-        if position:
-            time.sleep(6)
-        days = 14 if SOURCES[domain][0] in indexed_sources else backfill_days
-        oldest = today - timedelta(days=days)
-        try:
-            records = fetch(domain, days)
-        except (OSError, ValueError) as error:
-            print(f"::warning::GDELT request for {domain} failed: {error}", file=sys.stderr)
+    days = 14 if len(indexed_sources) == len(SOURCES) else backfill_days
+    oldest = today - timedelta(days=days)
+
+    records = fetch(days)
+    counts = {domain: [0, 0, 0] for domain in SOURCES}
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("url"), str):
             continue
-        successful += 1
-        added = 0
-        matches = 0
-        for record in records:
-            item = article(record, domain, oldest, today)
-            if item is None:
-                continue
-            matches += 1
-            if item["url"] not in history:
-                history[item["url"]] = item
-                added += 1
-        print(f"{domain}: {len(records)} GDELT records, {matches} eligible, {added} added.")
-    if successful == 0:
-        raise RuntimeError("Both GDELT requests failed. Kept the existing news archive.")
+        try:
+            domain = urlsplit(record["url"]).netloc.lower().removeprefix("www.")
+        except ValueError:
+            continue
+        if domain not in SOURCES:
+            continue
+        counts[domain][0] += 1
+        item = article(record, domain, oldest, today)
+        if item is None:
+            continue
+        counts[domain][1] += 1
+        if item["url"] not in history:
+            history[item["url"]] = item
+            counts[domain][2] += 1
+    for domain, (returned, eligible, added) in counts.items():
+        print(f"{domain}: {returned} GDELT records, {eligible} eligible, {added} added.")
+
     ordered = sorted(history.values(), key=lambda item: (item["date"], item["url"]), reverse=True)
     if ordered != existing:
         temporary = FEED.with_suffix(".tmp")
@@ -149,5 +155,5 @@ def refresh(today, backfill_days):
 if __name__ == "__main__":
     try:
         refresh(datetime.now(SINGAPORE).date(), backfill_days=45)
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, ValueError) as error:
         sys.exit(f"News refresh ended: {error}")
