@@ -1,9 +1,10 @@
 const track = document.querySelector('#articles');
-const previous = document.querySelector('#previous');
-const next = document.querySelector('#next');
+const archive = document.querySelector('#archive');
 const status = document.querySelector('#status');
-const allowedHosts = new Set(['www.straitstimes.com', 'www.channelnewsasia.com']);
 const dateFormat = new Intl.DateTimeFormat('en-SG', { dateStyle: 'medium', timeZone: 'UTC' });
+const weekFormat = new Intl.DateTimeFormat('en-SG', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const allowedHosts = new Set(['www.straitstimes.com', 'www.channelnewsasia.com']);
+const fullDate = /^\d{4}-\d{2}-\d{2}$/;
 
 function element(name, className, text) {
   const node = document.createElement(name);
@@ -12,59 +13,133 @@ function element(name, className, text) {
   return node;
 }
 
-function card(article) {
-  const url = new URL(article.url);
-  if (url.protocol !== 'https:' || !allowedHosts.has(url.host)) return null;
-  const item = element('li');
-  const link = element('a');
-  link.href = url.href;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-
+function coverFor(article) {
   const age = article.cover === 'age';
   const cover = element('span', age ? 'cover age' : 'cover access');
   cover.setAttribute('aria-hidden', 'true');
   cover.append(element('span', 'phone'), element('span', 'symbol', age ? '✓' : '⋯'));
+  if (typeof article.imageUrl === 'string') {
+    try {
+      const source = new URL(article.imageUrl, location.href);
+      if (source.protocol === 'https:' || (source.origin === location.origin && source.protocol === 'http:')) {
+        const image = element('img', 'article-image');
+        image.alt = '';
+        image.loading = 'lazy';
+        image.decoding = 'async';
+        image.referrerPolicy = 'no-referrer';
+        image.addEventListener('load', () => cover.classList.add('has-photo'), { once: true });
+        image.addEventListener('error', () => image.remove(), { once: true });
+        image.src = source.href;
+        cover.append(image);
+      }
+    } catch {
+      // Invalid image URLs leave the topic cover in place.
+    }
+  }
+  return cover;
+}
+
+function card(article) {
+  const item = element('li');
+  const link = element('a', 'article-link');
+  link.href = article.url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+
+  const cover = coverFor(article);
   const meta = element('span', 'meta', article.source);
   const date = new Date(article.date);
-  if (!Number.isNaN(date.getTime())) {
-    const time = element('time', '', dateFormat.format(date));
-    time.dateTime = article.date;
-    meta.append(article.dateKind === 'published' ? ' · ' : ' · Page date ', time);
-  }
+  const time = element('time', '', dateFormat.format(date));
+  time.dateTime = article.date;
+  meta.append(article.dateKind === 'indexed' ? ' · Indexed ' :
+    article.dateKind === 'reported' ? ' · Page date ' : ' · ', time);
+
   link.append(cover, meta, element('span', 'headline', article.title));
+  if (article.imageCredit && article.imageUrl) {
+    const credit = element('span', 'image-credit', article.imageCredit);
+    cover.querySelector('img')?.addEventListener('load', () => link.append(credit), { once: true });
+  }
   item.append(link);
   return item;
 }
 
-function updateButtons() {
-  previous.disabled = track.scrollLeft < 1;
-  next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+function highlightLatest(items) {
+  const previous = document.querySelector('#previous');
+  const next = document.querySelector('#next');
+  const cards = items.slice(0, 8).map(card);
+  track.replaceChildren(...cards);
+
+  function updateButtons() {
+    previous.disabled = track.scrollLeft < 1;
+    next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+  }
+  function turn(direction) {
+    if (!track.firstElementChild) return;
+    const distance = track.firstElementChild.getBoundingClientRect().width
+      + parseFloat(getComputedStyle(track).columnGap);
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    track.scrollBy({ left: direction * distance, behavior });
+  }
+
+  previous.addEventListener('click', () => turn(-1));
+  next.addEventListener('click', () => turn(1));
+  track.addEventListener('scroll', updateButtons, { passive: true });
+  new ResizeObserver(updateButtons).observe(track);
+  updateButtons();
 }
 
-function turn(direction) {
-  const first = track.firstElementChild;
-  if (!first) return;
-  const distance = first.getBoundingClientRect().width + parseFloat(getComputedStyle(track).columnGap);
-  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-  track.scrollBy({ left: direction * distance, behavior });
+function showArchive(items) {
+  const byWeek = new Map();
+  for (const article of items) {
+    const monday = new Date(article.date);
+    monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+    const key = monday.toISOString().slice(0, 10);
+    if (!byWeek.has(key)) byWeek.set(key, []);
+    byWeek.get(key).push(article);
+  }
+
+  const weeks = [...byWeek].map(([key, articles], index) => {
+    const monday = new Date(key);
+    const sunday = new Date(monday);
+    sunday.setUTCDate(sunday.getUTCDate() + 6);
+    const range = monday.getUTCFullYear() === sunday.getUTCFullYear()
+      ? `${weekFormat.format(monday)} – ${dateFormat.format(sunday)}`
+      : `${dateFormat.format(monday)} – ${dateFormat.format(sunday)}`;
+    const details = element('details', 'week');
+    details.open = index === 0;
+    const summary = element('summary', 'week-summary');
+    summary.append(element('span', '', range), element('span', 'week-count',
+      `${articles.length} ${articles.length === 1 ? 'story' : 'stories'}`));
+    const list = element('ul', 'week-articles');
+    list.append(...articles.map(card));
+    details.append(summary, list);
+    return details;
+  });
+
+  archive.replaceChildren(...weeks);
 }
 
-previous.addEventListener('click', () => turn(-1));
-next.addEventListener('click', () => turn(1));
-track.addEventListener('scroll', updateButtons, { passive: true });
-new ResizeObserver(updateButtons).observe(track);
+function isArticle(article) {
+  if (!article || typeof article.title !== 'string' || typeof article.source !== 'string'
+      || !fullDate.test(article.date) || Number.isNaN(new Date(article.date).getTime())) return false;
+  try {
+    const url = new URL(article.url);
+    return url.protocol === 'https:' && allowedHosts.has(url.host);
+  } catch {
+    return false;
+  }
+}
 
 async function load() {
   try {
     const response = await fetch('./news.json', { cache: 'no-cache' });
     if (!response.ok) throw new Error('Feed could not be loaded');
-    const articles = await response.json();
-    const cards = articles.slice(0, 8).map(card).filter(Boolean);
-    track.replaceChildren(...cards);
-    status.textContent = cards.length ? '' : 'No articles to show.';
-    status.hidden = Boolean(cards.length);
-    updateButtons();
+    const articles = (await response.json()).filter(isArticle)
+      .sort((first, second) => second.date.localeCompare(first.date));
+    if (track) highlightLatest(articles);
+    if (archive) showArchive(articles);
+    status.textContent = articles.length ? '' : 'No articles to show.';
+    status.hidden = Boolean(articles.length);
   } catch {
     status.textContent = 'News could not load. Please try again later.';
   }

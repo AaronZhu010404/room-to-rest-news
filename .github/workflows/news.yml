@@ -5,8 +5,7 @@ on:
     branches: [main]
     paths: [site/**, update_news.py, .github/workflows/news.yml]
   schedule:
-    - cron: "15 9 * * 1"
-      timezone: Asia/Singapore
+    - cron: "17,47 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -21,29 +20,39 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
-      - name: Collect reports
-        if: github.event_name != 'push' && vars.NEWS_AUTO_REFRESH == 'true'
-        env:
-          BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
+      - name: Collect reports from GDELT
+        id: collect
+        continue-on-error: true
         run: python3 update_news.py
-      - name: Persist the updated feed
+      - name: Persist the news archive
+        id: feed
         run: |
-          if ! git diff --quiet -- site/news.json; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add site/news.json
-            git commit -m 'Update the Room to Rest news feed'
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+          if git diff --quiet -- site/news.json; then
+            echo 'changed=false' >> "${GITHUB_OUTPUT}"
+            exit 0
           fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/news.json
+          git commit -m 'Archive newly indexed online safety news'
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo 'changed=true' >> "${GITHUB_OUTPUT}"
       - uses: actions/configure-pages@v5
+        if: github.event_name != 'schedule' || steps.feed.outputs.changed == 'true'
       - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'schedule' || steps.feed.outputs.changed == 'true'
         with:
           path: site
       - name: Deploy
         id: deployment
+        if: github.event_name != 'schedule' || steps.feed.outputs.changed == 'true'
         uses: actions/deploy-pages@v4
+      - name: Report failed scheduled collection
+        if: github.event_name == 'schedule' && steps.collect.outcome == 'failure'
+        run: exit 1

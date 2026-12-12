@@ -1,25 +1,11 @@
-# Room to Rest — teen online safety news
+# Room to Rest news
 
-A standalone, embeddable news carousel for the right column of the Cargo homepage. The seed feed contains two articles reviewed on 12 December 2026. Cards use original topic illustrations. Select a card to open the publisher’s page.
+The existing Cargo iframe points to the GitHub Pages deployment. The carousel is at the site root and the weekly archive is at `archive.html`.
 
-## GitHub Pages
+The GitHub Actions workflow queries the public GDELT DOC API at :17 and :47 past each hour. It checks both publishers, retains previous records, and republishes on a scheduled run only if the archive changes. A manual run is available under **Actions → Room to Rest news → Run workflow**. GDELT requires no API token, and its indexing coverage and GitHub's scheduling latency vary.
 
-1. Commit these files at the root of the widget repository, with `main` as the default branch.
-2. In **Settings → Pages**, choose **GitHub Actions** as the source. In **Actions → Room to Rest news**, run the workflow once. This deploys the seed cards without a search subscription.
-3. Use the Pages deployment URL as the iframe source. In the existing Cargo draft, replace the right-column news section with this embed inside the grid. The left gallery stays in its own column.
+The first successful search for each publisher looks back 45 days. Subsequent searches look back 14 days and skip URLs already archived. The date for newly collected items is GDELT's indexing date in Singapore, and the archive groups those dates into Monday–Sunday weeks. Existing hand-curated items retain their verified publication dates. The carousel displays the latest eight items, and the archive keeps the full history.
 
-   ```html
-   <iframe
-     src="REPLACE_WITH_THE_PAGES_DEPLOYMENT_URL"
-     title="Teen Online Safety in the News"
-     loading="lazy"
-     style="display:block; width:100%; height:455px; border:0;">
-   </iframe>
-   ```
+To use a licensed original cover, add an `imageUrl` and any required `imageCredit` to that article's entry in `site/news.json`. The URL must be a licensed HTTPS image or relative to a licensed file under `site/`. Both pages fall back to the original topic illustration if no usable photo is available. GDELT's image field is not automatically republished. Collection preserves edited titles, image fields, and other metadata on already-archived articles.
 
-4. For automatic publication, use a Brave Search plan that permits the intended storage of results and confirm rights for the publisher fields you plan to display. Add the key as the repository Actions secret `BRAVE_SEARCH_API_KEY`. Then set the repository Actions variable `NEWS_AUTO_REFRESH` to `true` and run the workflow again to verify collection and deployment.
-5. Scheduled collection runs Mondays at 9:15 a.m. Singapore time, querying both publishers with a 14-day lookback and deduplicating by article URL. Search-derived page dates can reflect modification dates. The carousel labels them as page dates. A failed update leaves the existing feed and published widget intact.
-
-Keep the API key in repository Secrets. The published site serves only static files. To curate the section manually while automatic publishing is disabled, edit `site/news.json` and push the commit to `main`.
-
-A protected default branch that disallows Actions commits needs a separate storage or pull-request flow. The workflow as supplied expects its repository token to be able to commit feed changes to `main`.
+Data discovery is provided by [The GDELT Project](https://www.gdeltproject.org/).
