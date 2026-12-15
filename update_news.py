@@ -1,4 +1,6 @@
+import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -13,6 +15,8 @@ from zoneinfo import ZoneInfo
 FEED = Path(__file__).parent / "site" / "news.json"
 ENDPOINT = "https://api.gdeltproject.org/api/v2/doc/doc"
 SINGAPORE = ZoneInfo("Asia/Singapore")
+BIGQUERY_LOOKBACK_DAYS = 3
+BIGQUERY_MAX_BYTES = 12 * 1024 ** 3
 SOURCES = {
     "straitstimes.com": ("The Straits Times", {"singapore", "tech", "opinion", "world", "asia"}),
     "channelnewsasia.com": ("CNA", {"singapore", "commentary", "asia", "world", "today", "cna-insider"}),
@@ -109,7 +113,7 @@ def fetch(days):
         try:
             with urlopen(request, timeout=28) as response:
                 raw = response.read()
-                data = json.loads(raw) if raw.strip() else {}
+                data = json.loads(raw)
                 if not isinstance(data, dict):
                     raise ValueError("Unexpected GDELT response")
                 records = data.get("articles", [])
@@ -131,16 +135,76 @@ def fetch(days):
             time.sleep(35 * (attempt + 1))
 
 
-def refresh(today, backfill_days):
+
+BIGQUERY_SQL = """
+    WITH articles AS (
+        SELECT
+            DocumentIdentifier AS url,
+            REGEXP_EXTRACT(Extras, r'(?s)<PAGE_TITLE>(.*?)</PAGE_TITLE>') AS title,
+            CAST(DATE AS STRING) AS indexed
+        FROM `gdelt-bq.gdeltv2.gkg_partitioned`
+        WHERE _PARTITIONDATE BETWEEN @utc_start AND @utc_end
+          AND SourceCommonName IN UNNEST(@hosts)
+          AND DocumentIdentifier IS NOT NULL
+    )
+    SELECT url, title, indexed
+    FROM articles
+    WHERE LENGTH(title) BETWEEN 15 AND 400
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY url ORDER BY indexed, title) = 1
+"""
+
+
+def fetch_bigquery(oldest, today):
+    from google.api_core.exceptions import GoogleAPIError
+    from google.auth.exceptions import GoogleAuthError
+    from google.cloud import bigquery
+
+    project = os.getenv("GCP_BIGQUERY_PROJECT")
+    if not project:
+        raise ValueError("GCP_BIGQUERY_PROJECT is required for the BigQuery fallback")
+
+    # A Singapore calendar day can begin on the previous UTC date.
+    config = bigquery.QueryJobConfig(
+        maximum_bytes_billed=BIGQUERY_MAX_BYTES,
+        query_parameters=[
+            bigquery.ScalarQueryParameter("utc_start", "DATE", oldest - timedelta(days=1)),
+            bigquery.ScalarQueryParameter("utc_end", "DATE", today),
+            bigquery.ArrayQueryParameter(
+                "hosts", "STRING", [host for domain in SOURCES for host in (domain, f"www.{domain}")]
+            ),
+        ],
+    )
+    print(f"Querying GDELT BigQuery for {oldest} through {today}, Singapore time.", flush=True)
+    try:
+        with bigquery.Client(project=project, location="US") as client:
+            rows = client.query_and_wait(BIGQUERY_SQL, job_config=config, wait_timeout=90)
+            records = []
+            for row in rows:
+                indexed = row.indexed
+                if indexed and re.fullmatch(r"\d{14}", indexed):
+                    records.append({
+                        "url": row.url,
+                        "title": row.title,
+                        "seendate": f"{indexed[:8]}T{indexed[8:]}Z",
+                    })
+            return records
+    except (GoogleAPIError, GoogleAuthError) as error:
+        raise ValueError(f"GDELT BigQuery query failed: {error}") from error
+
+
+def refresh(today, backfill_days, source):
     existing = json.loads(FEED.read_text(encoding="utf-8"))
     if not isinstance(existing, list):
         raise ValueError("Expected an array in news.json")
     history = {item["url"]: item for item in existing}
     indexed_sources = {item["source"] for item in existing if item.get("dateKind") == "indexed"}
     days = 14 if len(indexed_sources) == len(SOURCES) else backfill_days
-    oldest = today - timedelta(days=days)
-
-    records = fetch(days)
+    if source == "bigquery":
+        oldest = today - timedelta(days=BIGQUERY_LOOKBACK_DAYS - 1)
+        records = fetch_bigquery(oldest, today)
+    else:
+        oldest = today - timedelta(days=days)
+        records = fetch(days)
     counts = {domain: [0, 0, 0] for domain in SOURCES}
     for record in records:
         if not isinstance(record, dict) or not isinstance(record.get("url"), str):
@@ -171,7 +235,10 @@ def refresh(today, backfill_days):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Update the Room to Rest news archive.")
+    parser.add_argument("--source", choices=("doc", "bigquery"), default="doc")
+    args = parser.parse_args()
     try:
-        refresh(datetime.now(SINGAPORE).date(), backfill_days=45)
+        refresh(datetime.now(SINGAPORE).date(), backfill_days=45, source=args.source)
     except (OSError, ValueError) as error:
         sys.exit(f"News refresh ended: {error}")

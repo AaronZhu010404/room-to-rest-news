@@ -8,6 +8,12 @@ on:
     - cron: "15 9 * * *"
       timezone: Asia/Singapore
   workflow_dispatch:
+    inputs:
+      source:
+        description: Use DOC first, or test the BigQuery fallback directly
+        type: choice
+        options: [auto, bigquery]
+        default: auto
 
 permissions:
   contents: write
@@ -27,11 +33,32 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
-      - name: Collect reports from GDELT
+      - name: Collect reports from GDELT DOC API
         id: collect
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && inputs.source != 'bigquery'
         continue-on-error: true
         run: python3 update_news.py
+      - name: Authenticate the BigQuery fallback
+        id: bigquery_auth
+        if: >-
+          (steps.collect.outcome == 'failure' || inputs.source == 'bigquery') &&
+          vars.GCP_BIGQUERY_PROJECT != '' &&
+          vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+          vars.GCP_BIGQUERY_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_BIGQUERY_PROJECT }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_BIGQUERY_SERVICE_ACCOUNT }}
+      - name: Collect reports from GDELT on BigQuery
+        id: bigquery
+        if: steps.bigquery_auth.outcome == 'success'
+        env:
+          GCP_BIGQUERY_PROJECT: ${{ vars.GCP_BIGQUERY_PROJECT }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rtr-bigquery"
+          "$RUNNER_TEMP/rtr-bigquery/bin/python" -m pip install --disable-pip-version-check 'google-cloud-bigquery>=3.30,<4'
+          "$RUNNER_TEMP/rtr-bigquery/bin/python" update_news.py --source bigquery
       - name: Persist the news archive
         id: feed
         run: |
@@ -55,6 +82,10 @@ jobs:
         id: deployment
         if: github.event_name != 'schedule' || steps.feed.outputs.changed == 'true'
         uses: actions/deploy-pages@v4
-      - name: Report failed scheduled collection
-        if: github.event_name == 'schedule' && steps.collect.outcome == 'failure'
-        run: exit 1
+      - name: Report unavailable BigQuery fallback
+        if: >-
+          (steps.collect.outcome == 'failure' || inputs.source == 'bigquery') &&
+          steps.bigquery_auth.outcome == 'skipped'
+        run: |
+          echo "::error::BigQuery fallback is not configured. See SETUP.md."
+          exit 1

@@ -32,11 +32,27 @@
     "cover": "access"
   },
   {
+    "source": "The Straits Times",
+    "date": "2026-09-27",
+    "dateKind": "published",
+    "title": "When AI chatbot advice worries parents",
+    "url": "https://www.straitstimes.com/singapore/parenting-education/when-ai-goes-wrong-for-kids",
+    "cover": "access"
+  },
+  {
     "source": "CNA",
     "date": "2026-09-22",
     "dateKind": "published",
     "title": "What online harm reports reveal about young victims",
     "url": "https://www.channelnewsasia.com/singapore/online-safety-commission-doxxing-harrassment-stalking-reports-6394536",
+    "cover": "access"
+  },
+  {
+    "source": "The Straits Times",
+    "date": "2026-09-14",
+    "dateKind": "published",
+    "title": "What young people report about doomscrolling and cyberbullying",
+    "url": "https://www.straitstimes.com/tech/addiction-doom-scrolling-cyberbullying-most-common-social-media-harms-among-youth",
     "cover": "access"
   },
   {
@@ -48,11 +64,51 @@
     "cover": "access"
   },
   {
+    "source": "The Straits Times",
+    "date": "2026-08-31",
+    "dateKind": "published",
+    "title": "How Singapore’s online safeguards for young users fit together",
+    "url": "https://www.straitstimes.com/tech/measures-rolled-out-in-spore-to-keep-online-users-including-teens-safe",
+    "cover": "access"
+  },
+  {
     "source": "CNA",
     "date": "2026-08-31",
     "dateKind": "published",
     "title": "Singapore weighs daily limits for teens on social media",
     "url": "https://www.channelnewsasia.com/singapore/time-limit-social-media-teens-facebook-instagram-6349291",
+    "cover": "age"
+  },
+  {
+    "source": "The Straits Times",
+    "date": "2026-08-21",
+    "dateKind": "published",
+    "title": "An argument for age checks on AI chatbots",
+    "url": "https://www.straitstimes.com/tech/its-time-to-mandate-age-checks-on-ai-chatbot-users-to-protect-those-under-18",
+    "cover": "age"
+  },
+  {
+    "source": "CNA",
+    "date": "2026-08-04",
+    "dateKind": "published",
+    "title": "How online radicalisation can span games and messaging apps",
+    "url": "https://www.channelnewsasia.com/singapore/road-online-radicalisation-platform-roblox-puzzle-6295306",
+    "cover": "access"
+  },
+  {
+    "source": "CNA",
+    "date": "2026-07-30",
+    "dateKind": "published",
+    "title": "How one parent keeps talking with teens about social media",
+    "url": "https://www.channelnewsasia.com/commentary/social-media-ban-children-teenagers-parenting-6275881",
+    "cover": "access"
+  },
+  {
+    "source": "CNA",
+    "date": "2026-07-17",
+    "dateKind": "published",
+    "title": "Singapore discusses safety standards for under-18 social media use",
+    "url": "https://www.channelnewsasia.com/singapore/social-media-ban-children-under-18s-josephine-teo-6260356",
     "cover": "age"
   }
 ]
