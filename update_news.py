@@ -17,10 +17,26 @@ SOURCES = {
     "straitstimes.com": ("The Straits Times", {"singapore", "tech", "opinion", "world", "asia"}),
     "channelnewsasia.com": ("CNA", {"singapore", "commentary", "asia", "world", "today", "cna-insider"}),
 }
-YOUNG_QUERY = "(teen OR teens OR teenagers OR youth OR children OR minors)"
-SAFETY_QUERY = '("online safety" OR "social media" OR cyberbullying OR "age checks" OR "age assurance" OR "online harms" OR chatbots)'
-YOUNG = re.compile(r"\b(teen\w*|youth\w*|child\w*|minor\w*|adolescen\w*|young (?:people|users))\b", re.I)
-ONLINE = re.compile(r"\b(online|social media|cyber\w*|chatbots?|digital|screens?[- ]?time|instagram|tiktok|roblox|snapchat|youtube)\b", re.I)
+YOUNG_QUERY = '(teen OR teens OR teenagers OR adolescents OR youth OR children OR minors OR "young people" OR "young users" OR "under 18" OR "secondary school")'
+TOPIC_QUERY = (
+    '("online safety" OR "online harms" OR "social media" OR cyberbullying OR "age checks" OR '
+    '"age assurance" OR "age verification" OR "screen time" OR "digital well-being" OR '
+    '"digital wellbeing" OR "digital habits" OR "parental controls" OR "phone use" OR '
+    '"smartphone use" OR "online gaming" OR Roblox OR chatbots OR "AI companions")'
+)
+YOUNG = re.compile(
+    r"\b(teen\w*|youth\w*|child\w*|minor(?:s)?|adolescen\w*|young (?:people|users)|"
+    r"under[- ]?(?:13|16|18)s?|secondary school(?: students)?|schoolchildren)\b", re.I
+)
+ONLINE = re.compile(
+    r"\b(online|social media|cyber\w*|chatbots?|digital|screens?[- ]?time|smartphones?|"
+    r"phone use|parental controls?|ai companions?|instagram|tiktok|roblox|snapchat|youtube)\b", re.I
+)
+PRACTICES = re.compile(
+    r"\b(screens?[- ]?time|digital (?:well[- ]?being|habits|literacy|parenting)|"
+    r"parental controls?|(?:smart)?phone (?:use|habits)|online gam(?:es?|ing)|"
+    r"roblox|chatbots?|ai companions?)\b", re.I
+)
 SAFETY = re.compile(
     r"\b(safet\w*|harm\w*|cyberbully\w*|bully\w*|safeguard\w*|"
     r"age[- ](?:checks?|verification|assurance|limits?|restrictions?)|"
@@ -62,7 +78,9 @@ def article(result, domain, oldest, today):
         return None
     title = re.sub(r"\s+[-|–]\s+(?:CNA|The Straits Times)$", "", plain(result.get("title")), flags=re.I)
     headline = f"{title} {urlsplit(url).path.replace('-', ' ').replace('/', ' ')}"
-    if not 15 <= len(title) <= 235 or not ONLINE.search(headline) or not SAFETY.search(headline):
+    if not 15 <= len(title) <= 235 or not ONLINE.search(headline):
+        return None
+    if not (SAFETY.search(headline) or PRACTICES.search(headline)):
         return None
     if not YOUNG.search(headline) and not (AGE.search(headline) and LOCAL.search(headline)):
         return None
@@ -82,7 +100,7 @@ def article(result, domain, oldest, today):
 
 def fetch(days):
     domains = "(" + " OR ".join(f"domain:{domain}" for domain in SOURCES) + ")"
-    params = urlencode({"query": f"{domains} sourcelang:english {YOUNG_QUERY} {SAFETY_QUERY}",
+    params = urlencode({"query": f"{domains} sourcelang:english {YOUNG_QUERY} {TOPIC_QUERY}",
                         "mode": "artlist", "format": "json", "sort": "datedesc",
                         "timespan": f"{days}d", "maxrecords": "200"})
     request = Request(f"{ENDPOINT}?{params}", headers={"Accept": "application/json",
